@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orman sa frižiderom – 3D skica i krojna lista</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1d1d1f;background:#f5f5f4}
+#app{display:grid;grid-template-columns:1fr 500px;height:100vh}
+#view{position:relative;overflow:hidden;background:#d9d6cf}
+#view canvas{display:block}
+#toolbar{position:absolute;top:12px;left:12px;right:340px;display:flex;flex-wrap:wrap;gap:6px;z-index:5}
+button,select,input{font:inherit}
+button,a.btn{border:1px solid #cfcfcf;background:#fff;padding:6px 10px;border-radius:8px;cursor:pointer;color:#1d1d1f;text-decoration:none;display:inline-block}
+button:hover,a.btn:hover{border-color:#888}
+button.on{background:#1d1d1f;color:#fff;border-color:#1d1d1f}
+a.btn.nav{background:#c8371e;border-color:#c8371e;color:#fff;font-weight:600}
+#help{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.92);padding:8px 11px;border-radius:8px;font-size:12px;z-index:5;max-width:460px}
+#help kbd{background:#eee;border:1px solid #ccc;border-radius:4px;padding:0 4px;font-size:11px}
+#info{position:absolute;right:12px;top:12px;background:rgba(255,255,255,.95);padding:9px 12px;border-radius:8px;width:310px;z-index:5;font-size:12px}
+#info b{font-size:13px}
+aside{overflow:auto;background:#fff;border-left:1px solid #e3e3e3;padding:0 16px 24px}
+.tabs{display:flex;gap:4px;position:sticky;top:0;background:#fff;padding:12px 0 10px;z-index:2;border-bottom:1px solid #eee;margin-bottom:8px;flex-wrap:wrap}
+h2{font-size:16px;margin:10px 0 4px}
+h3{font-size:13px;margin:18px 0 6px;padding:5px 8px;background:#f3f3f1;border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{border-bottom:1px solid #eee;padding:4px 5px;text-align:right;vertical-align:top}
+th{font-weight:600;color:#555;background:#fafafa}
+table.cut th:nth-child(-n+3),table.cut td:nth-child(-n+3){text-align:left}
+table.cut td.k{color:#b03a2e;text-align:center;width:30px}
+table.cut th.k{text-align:center}
+table.cut tfoot td{text-align:left;color:#555;border-bottom:0;padding-top:6px}
+tr.hl td{background:#e1ebff}
+.g{display:grid;grid-template-columns:1fr 90px;gap:6px 10px;align-items:center;margin:6px 0 12px}
+.g input{width:90px;padding:3px 5px;border:1px solid #ccc;border-radius:5px}
+.g h4{grid-column:1/-1;margin:10px 0 0;font-size:13px}
+.muted{color:#666;font-size:12px}
+.warn{color:#b03a2e;font-weight:600}
+.sum{background:#fbf7ee;border:1px solid #efe4c8;border-radius:8px;padding:8px 10px;margin-top:14px}
+ul{padding-left:18px;margin:6px 0} li{margin:3px 0}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center}
+.lbl{font:600 11px system-ui,sans-serif;background:rgba(29,29,31,.82);color:#fff;padding:2px 6px;border-radius:5px;white-space:nowrap}
+.dim{font:600 12px system-ui,sans-serif;background:#fff;color:#c0392b;border:1px solid #c0392b;padding:1px 6px;border-radius:5px;white-space:nowrap}
+.tab{display:none}.tab.on{display:block}
+.mob{display:none}
+@media (max-width:820px){
+  #app{grid-template-columns:1fr;height:100vh;height:100dvh}
+  aside{display:none}
+  #toolbar{top:8px;left:8px;right:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  #toolbar::-webkit-scrollbar{display:none}
+  #toolbar button,#toolbar a.btn{flex:none;min-height:40px;padding:8px 12px;font-size:14px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  #help{display:none}
+  #info{top:auto;bottom:max(8px,env(safe-area-inset-bottom));left:8px;right:8px;width:auto;padding:8px 10px;font-size:12px}
+  #info .desk{display:none}
+  .mob{display:block}
+  .lbl{font-size:10px;padding:1px 4px}
+  .dim{font-size:10px}
+}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="view">
+    <div id="toolbar">
+      <a class="btn nav" href="index.html">← Zidni orman</a>
+      <span id="doorBtns" style="display:contents"></span>
+      <button id="bOpen">Otvori sve</button>
+      <button id="bExpl">Rastavljeno</button>
+      <button id="bDims" class="on">Kote</button>
+      <button id="bEdges" class="on">Ivice</button>
+      <button id="bRoom" class="on">Prostorija</button>
+      <button id="bHw" class="on">Okov</button>
+      <button id="vFront">Pogled spreda</button>
+      <button id="v3d">3D pogled</button>
+      <button id="vRoom">Iz sobe</button>
+    </div>
+    <div id="info"><b>Klikni / dodirni bilo koju ploču</b><br><span class="muted"><span class="desk">da vidiš njene mere i poziciju u krojnoj listi. </span>Klik na vrata ih otvara i zatvara.</span><div class="mob muted" style="margin-top:4px">1 prst: okretanje · 2 prsta: zum i pomeranje</div><div id="tot" style="margin-top:6px"></div></div>
+    <div id="help">
+      <b>Kretanje:</b> levi klik + vuci = rotacija · desni klik + vuci = pomeranje · točkić = zum<br>
+      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / strelice = hodanje · <kbd>E</kbd>/<kbd>Q</kbd> = gore/dole · <kbd>Shift</kbd> = brže
+    </div>
+  </div>
+  <aside>
+    <div class="tabs">
+      <button data-tab="cut" class="on">Krojna lista</button>
+      <button data-tab="dims">Dimenzije</button>
+      <button data-tab="hw">Okov</button>
+      <button data-tab="notes">Napomene</button>
+    </div>
+    <div id="cut" class="tab on">
+      <h2>Krojna lista – orman sa frižiderom</h2>
+      <div class="muted">Mere u mm. <b>Dužina</b> = pravac godova (bitno za hrast). Kant: <b>L1</b> = prednja duža ivica, L2 = zadnja duža, Š1/Š2 = kraće ivice. 2 = ABS 2 mm.</div>
+      <div class="row">
+        <label><input type="checkbox" id="merge"> spoji iste mere (za sečenje)</label>
+        <button id="bCsv">Kopiraj tabelu (za Excel)</button>
+        <span id="csvMsg" class="muted"></span>
+      </div>
+      <div id="cutList"></div>
+      <div id="cutSum" class="sum"></div>
+    </div>
+    <div id="dims" class="tab">
+      <h2>Dimenzije</h2>
+      <div class="muted">Ukupna visina (2770) i širina (1600) su izmerene. Ostalo je procena sa slika – izmeri i ispravi, model i krojna lista se odmah preračunavaju.</div>
+      <div id="form"></div>
+      <div id="chk" class="sum"></div>
+      <button id="bReset" style="margin-top:10px">Vrati podrazumevane mere</button>
+    </div>
+    <div id="hw" class="tab"><h2>Okov i potrošni materijal</h2><div id="hwList"></div></div>
+    <div id="notes" class="tab">
+      <h2>Napomene o konstrukciji</h2>
+      <ul>
+        <li><b>Raspored s leva na desno:</b> hrast bočna stranica (vidna) → <b>ostava</b> (L) → <b>kolona za ugradni frižider</b> (R) → <b>uska otvorena polica od hrasta</b> (P) uz zid. Preko svega, ispod plafona, ide <b>hrast lajsna</b> (frizna daska).</li>
+        <li><b>Korpusi L i R</b> idu od poda do lajsne u jednom komadu (visina = ukupna visina − lajsna). Stranice idu celom visinom, krov i dno su između stranica. Ploča 2800 mm je dovoljna za stranice.</li>
+        <li><b>Ostava (L):</b> dole je vertikalna pregrada – levo uzak prostor za kese (bez polica), desno police; iznad fiksne police su police preko cele širine. Tri vrata jedna iznad drugih, šarke levo.</li>
+        <li><b>Kolona za frižider (R):</b> niša za ugradni frižider sa zamrzivačem, iznad nje fiksna polica i ormarić sa policama. Frontovi frižidera i zamrzivača se kače na vrata uređaja kliznim nosačima (door‑on‑door) koji dolaze uz frižider. Gornja vrata imaju šarke desno.</li>
+        <li><b>Niša za frižider:</b> unutrašnja širina i visina moraju da odgovaraju ugradnim merama iz uputstva frižidera (obično širina 560–570, visina 1775–1780, dubina ≥ 550 mm). U niši nema HDF leđa zbog ventilacije; obezbediti otvor za vazduh iza i iznad uređaja prema uputstvu.</li>
+        <li><b>Frontovi</b> su preklopni (full overlay), 3 mm manji po visini i širini. Podela frontova je ista u obe kolone, pa su fuge u liniji.</li>
+        <li><b>Visoki elementi</b> obavezno pričvrstiti za zid ugaonicima/ankerima protiv prevrtanja.</li>
+        <li><b>Hrast lajsna</b> se kači na krov korpusa preko letvice ili ugaonika; dužina = ukupna širina − debljina hrast stranice.</li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {CSS2DRenderer, CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
+
+const S=0.001;
+const DEFAULTS={H:2770,W:1600,D:560,T:18,BK:3,gap:3,frieze:100,rightW:600,bookW:200,splitLow:720,splitHigh:1807,niche:1780,fixShelf:1200,divX:260,shelvesTop:3,shelvesLow:3,shelvesUp:2,bookShelves:8};
+let cfg={...DEFAULTS};
+const SHEETS={
+  white:()=>`Iverica (univer) BELA – ${cfg.T} mm`,
+  oak:()=>`Iverica (univer) HRAST dekor – ${cfg.T} mm`,
+  hdfWhite:()=>`HDF leđa BELA – ${cfg.BK} mm`,
+  hdfOak:()=>`HDF leđa HRAST – ${cfg.BK} mm`,
+};
+const der=()=>({carcH:cfg.H-cfg.frieze, leftW:cfg.W-cfg.T-cfg.rightW-cfg.bookW, Zf:cfg.BK+cfg.D+1+cfg.T});
+
+function modules(){
+  const {leftW}=der(), T=cfg.T;
+  return [
+    {id:'S',name:'Hrast bočna stranica i lajsna',x:0,w:T,mat:'oak'},
+    {id:'L',name:'Ostava (levo)',x:T,w:leftW,mat:'white'},
+    {id:'R',name:'Kolona za frižider',x:T+leftW,w:cfg.rightW,mat:'white'},
+    {id:'P',name:'Otvorena polica – hrast',x:cfg.W-cfg.bookW,w:cfg.bookW,mat:'oak'},
+  ];
+}
+function frontsFor(m){
+  const {carcH}=der(), c=cfg;
+  if(m.id==='L') return [
+    {id:'L1',name:'Vrata ostave – donja',short:'Ostava dole',y0:0,y1:c.splitLow,side:'L'},
+    {id:'L2',name:'Vrata ostave – srednja',short:'Ostava sredina',y0:c.splitLow,y1:c.splitHigh,side:'L'},
+    {id:'L3',name:'Vrata ostave – gornja',short:'Ostava gore',y0:c.splitHigh,y1:carcH,side:'L'}];
+  if(m.id==='R') return [
+    {id:'R1',name:'Front zamrzivača',short:'Zamrzivač',y0:0,y1:c.splitLow,side:'R',appl:'freezer'},
+    {id:'R2',name:'Front frižidera',short:'Frižider',y0:c.splitLow,y1:c.splitHigh,side:'R',appl:'fridge'},
+    {id:'R3',name:'Vrata iznad frižidera',short:'Gore desno',y0:c.splitHigh,y1:carcH,side:'R'}];
+  return [];
+}
+
+function partsFor(m){
+  const {carcH,Zf}=der(), {T,BK,D,gap}=cfg, P=[];
+  const add=(name,qty,L,W,th,sheet,kant,inst,extra={})=>P.push({name,qty,L,W,th,sheet,kant,inst,tex:'V',...extra});
+  if(m.id==='S'){
+    add('Bočna stranica (vidna)',1,cfg.H,Zf,T,'oak',[2,0,0,0],[{size:[T,cfg.H,Zf],pos:[T/2,cfg.H/2,Zf/2],ex:[-1,0,0]}]);
+    const fl=cfg.W-T;
+    add('Lajsna ispod plafona',1,fl,cfg.frieze,T,'oak',[2,0,0,0],[{size:[fl,cfg.frieze,T],pos:[T+fl/2,carcH+cfg.frieze/2,Zf-T/2],ex:[0,1,0.4]}],{tex:'H'});
+    return P;
+  }
+  const w=m.w, iw=w-2*T, dep=m.id==='P'?Zf-BK:D, zc=BK+dep/2, sh=m.mat;
+  const shelves=(x0,width,yA,yB,n,depth)=>{const r=[];for(let i=1;i<=n;i++){const y=yA+(yB-yA)*i/(n+1);r.push({size:[width,T,depth],pos:[x0+width/2,y,BK+depth/2],ex:[0,0,0.7]});}return r;};
+  add('Stranica',2,carcH,dep,T,sh,[2,0,0,0],[{size:[T,carcH,dep],pos:[T/2,carcH/2,zc],ex:[-1,0,0]},{size:[T,carcH,dep],pos:[w-T/2,carcH/2,zc],ex:[1,0,0]}]);
+  add('Krov / dno',2,iw,dep,T,sh,[2,0,0,0],[{size:[iw,T,dep],pos:[w/2,carcH-T/2,zc],ex:[0,1,0]},{size:[iw,T,dep],pos:[w/2,T/2,zc],ex:[0,-1,0]}],{tex:'H'});
+  if(m.id==='L'){
+    const yF=cfg.fixShelf, dh=yF-2*T, xd=T+cfg.divX, rw=w-T-(xd+T)-2;
+    add('Fiksna polica',1,iw,D,T,sh,[2,0,0,0],[{size:[iw,T,D],pos:[w/2,yF-T/2,zc],ex:[0,0,0.4]}],{tex:'H'});
+    add('Vertikalna pregrada',1,dh,D,T,sh,[2,0,0,0],[{size:[T,dh,D],pos:[xd+T/2,T+dh/2,zc],ex:[0,0,0.4]}]);
+    if(cfg.shelvesLow>0) add('Polica dole desno',cfg.shelvesLow,rw,D-20,T,sh,[2,0,0,0],shelves(xd+T+1,rw,T,yF-T,cfg.shelvesLow,D-20),{tex:'H',shelf:true});
+    if(cfg.shelvesTop>0) add('Polica gore',cfg.shelvesTop,iw-2,D-20,T,sh,[2,0,0,0],shelves(T+1,iw-2,yF,carcH-T,cfg.shelvesTop,D-20),{tex:'H',shelf:true});
+    add('Leđa',1,w-4,carcH-4,BK,'hdfWhite',[0,0,0,0],[{size:[w-4,carcH-4,BK],pos:[w/2,carcH/2,BK/2],ex:[0,0,-1]}],{tex:'H'});
+  }
+  if(m.id==='R'){
+    const yN=T+cfg.niche, bh=carcH-yN-4;
+    add('Fiksna polica iznad frižidera',1,iw,D,T,sh,[2,0,0,0],[{size:[iw,T,D],pos:[w/2,yN+T/2,zc],ex:[0,0,0.4]}],{tex:'H'});
+    if(cfg.shelvesUp>0) add('Polica gore',cfg.shelvesUp,iw-2,D-20,T,sh,[2,0,0,0],shelves(T+1,iw-2,yN+T,carcH-T,cfg.shelvesUp,D-20),{tex:'H',shelf:true});
+    add('Leđa (samo iznad frižidera)',1,w-4,bh,BK,'hdfWhite',[0,0,0,0],[{size:[w-4,bh,BK],pos:[w/2,yN+2+bh/2,BK/2],ex:[0,0,-1]}],{tex:'H'});
+  }
+  if(m.id==='P'){
+    if(cfg.bookShelves>0) add('Polica',cfg.bookShelves,iw-2,dep-20,T,sh,[2,0,0,0],shelves(T+1,iw-2,T,carcH-T,cfg.bookShelves,dep-20),{tex:'H',shelf:true});
+    add('Leđa',1,w-4,carcH-4,BK,'hdfOak',[0,0,0,0],[{size:[w-4,carcH-4,BK],pos:[w/2,carcH/2,BK/2],ex:[0,0,-1]}],{tex:'H'});
+  }
+  for(const f of frontsFor(m)){
+    const fw=w-gap, fh=f.y1-f.y0-gap;
+    add(f.name,1,fh,fw,T,'white',[2,2,2,2],[{size:[fw,fh,T],ex:[0,0,1]}],{front:f});
+  }
+  return P;
+}
+
+// ---------- scena ----------
+const view=document.getElementById('view');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+const labelRenderer=new CSS2DRenderer();
+Object.assign(labelRenderer.domElement.style,{position:'absolute',top:0,left:0,pointerEvents:'none'});
+view.appendChild(labelRenderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xdcd8cf);
+const camera=new THREE.PerspectiveCamera(45,1,0.01,100);
+const controls=new OrbitControls(camera,renderer.domElement); controls.enableDamping=true; controls.dampingFactor=0.08;
+scene.add(new THREE.HemisphereLight(0xffffff,0xb8a88a,0.9));
+const sun=new THREE.DirectionalLight(0xffffff,1.4); sun.position.set(-3,3.5,4); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-3,right:3,top:3.5,bottom:-0.5,near:0.5,far:12}); sun.shadow.bias=-0.0005; scene.add(sun);
+const fill=new THREE.PointLight(0xfff4e0,0.7,9); fill.position.set(0,2.4,2.5); scene.add(fill);
+
+function oakTexture(rot){
+  const c=document.createElement('canvas'); c.width=c.height=512; const g=c.getContext('2d');
+  const grd=g.createLinearGradient(0,0,512,0); grd.addColorStop(0,'#b88650'); grd.addColorStop(.5,'#c4935c'); grd.addColorStop(1,'#b5824c');
+  g.fillStyle=grd; g.fillRect(0,0,512,512);
+  for(let i=0;i<260;i++){const x=Math.random()*512;g.strokeStyle=`rgba(${(80+Math.random()*40)|0},${(48+Math.random()*25)|0},20,${0.06+Math.random()*0.22})`;g.lineWidth=Math.random()*2.5+0.4;g.beginPath();g.moveTo(x,0);for(let y=0;y<=512;y+=24)g.lineTo(x+Math.sin(y*0.015+i)*5,y);g.stroke();}
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.center.set(.5,.5); t.rotation=rot; return t;
+}
+const MAT={white:new THREE.MeshStandardMaterial({color:0xf4f4f1,roughness:0.5}),hdfWhite:new THREE.MeshStandardMaterial({color:0xe9e9e5,roughness:0.7}),
+  oakV:new THREE.MeshStandardMaterial({map:oakTexture(0),roughness:0.65}),oakH:new THREE.MeshStandardMaterial({map:oakTexture(Math.PI/2),roughness:0.65})};
+const edgeMat=new THREE.LineBasicMaterial({color:0x444444,transparent:true,opacity:0.35});
+const matFor=p=>p.sheet==='white'?MAT.white:p.sheet==='hdfWhite'?MAT.hdfWhite:(p.tex==='V'?MAT.oakV:MAT.oakH);
+const HWMAT=new THREE.MeshStandardMaterial({color:0xc4c8ce,metalness:0.45,roughness:0.35});
+const PLASTIC=new THREE.MeshStandardMaterial({color:0xf3f1ea,roughness:0.6});
+const APPL=new THREE.MeshStandardMaterial({color:0xf6f7f8,roughness:0.35});
+const APPLIN=new THREE.MeshStandardMaterial({color:0xeaf1f6,roughness:0.5,emissive:0x9fb8cc,emissiveIntensity:0.25});
+const GLASS=new THREE.MeshStandardMaterial({color:0xcfe6f2,transparent:true,opacity:0.45,roughness:0.1});
+const DRAWER=new THREE.MeshStandardMaterial({color:0xdfeaf2,transparent:true,opacity:0.7,roughness:0.3});
+
+const room=new THREE.Group(); scene.add(room);
+let ceiling;
+function buildRoom(){
+  clearGroup(room);
+  const W=cfg.W*S, H=cfg.H*S;
+  const wallM=new THREE.MeshStandardMaterial({color:0xeee2bd,roughness:0.95});
+  const back=new THREE.Mesh(new THREE.PlaneGeometry(6,H),wallM); back.position.set(0,H/2,0); back.receiveShadow=true; room.add(back);
+  const rw=new THREE.Mesh(new THREE.PlaneGeometry(5,H),wallM.clone()); rw.rotation.y=-Math.PI/2; rw.position.set(W/2,H/2,2.5); rw.receiveShadow=true; room.add(rw);
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(6,5),new THREE.MeshStandardMaterial({color:0xa9794c,roughness:0.8}));
+  floor.rotation.x=-Math.PI/2; floor.position.set(0,0,2.5); floor.receiveShadow=true; room.add(floor);
+  ceiling=new THREE.Mesh(new THREE.PlaneGeometry(6,5),new THREE.MeshStandardMaterial({color:0xf7f2e4,roughness:1}));
+  ceiling.rotation.x=Math.PI/2; ceiling.position.set(0,H,2.5); room.add(ceiling);
+}
+
+const cab=new THREE.Group(); scene.add(cab);
+const dimGroup=new THREE.Group(); scene.add(dimGroup);
+let doors=[],explodables=[],modGroups=[],pickables=[],arms=[],hwObjs=[];
+const openState={};
+function label(text,cls,pos){const el=document.createElement('div');el.className=cls;el.textContent=text;const o=new CSS2DObject(el);o.position.copy(pos);return o;}
+function dimLine(a,b,text,tick){
+  const g=new THREE.BufferGeometry().setFromPoints([a,b,a.clone().add(tick),a.clone().sub(tick),b.clone().add(tick),b.clone().sub(tick)]);
+  dimGroup.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xc0392b})));
+  dimGroup.add(label(text,'dim',a.clone().lerp(b,0.5)));
+}
+function clearGroup(g){[...g.children].forEach(c=>{c.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.element&&o.element.parentNode)o.element.parentNode.removeChild(o.element);});g.remove(c);});}
+function mk(sx,sy,sz,mat,x,y,z,parent){const o=new THREE.Mesh(new THREE.BoxGeometry(sx*S,sy*S,sz*S),mat);o.position.set(x*S,y*S,z*S);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
+function hbox(...a){const o=mk(...a);hwObjs.push(o);return o;}
+function hcyl(r,len,mat,x,y,z,parent){const o=new THREE.Mesh(new THREE.CylinderGeometry(r*S,r*S,len*S,24),mat);o.rotation.x=Math.PI/2;o.position.set(x*S,y*S,z*S);parent.add(o);hwObjs.push(o);return o;}
+function hingeSpots(fh){const n=fh<=650?2:fh<=1300?3:4,o=100;const r=[];for(let i=0;i<n;i++)r.push(o+(fh-2*o)*i/(n-1));return r;}
+
+function addHardware(m,mg,fps){
+  const {T,BK,D}=cfg, zF=BK+D, g2=cfg.gap/2;
+  for(const p of partsFor(m)) if(p.shelf) for(const inst of p.inst){
+    const y=inst.pos[1]-T/2-4, xl=inst.pos[0]-inst.size[0]/2-1, xr=inst.pos[0]+inst.size[0]/2+1, sd=inst.size[2];
+    for(const [x,dir] of [[xl,1],[xr,-1]]) for(const z of [BK+35,BK+sd-35]) hbox(9,8,12,PLASTIC,x+dir*4.5,y,z,mg);
+  }
+  for(const {pv,f,fw,fh} of fps){
+    if(f.appl){ for(const s of [120,fh-120]) hbox(30,60,8,HWMAT,-fw+70,s,-5,pv); continue; }
+    const L=f.side==='L', xs=L?T:m.w-T, dir=L?1:-1;
+    for(const s of hingeSpots(fh)){
+      const yh=f.y0+g2+s;
+      hbox(4,50,14,HWMAT,xs+dir*2,yh,zF-37,mg); hbox(8,22,18,HWMAT,xs+dir*7,yh,zF-37,mg);
+      const P=new THREE.Vector3((xs+dir*9)*S,yh*S,(zF-37)*S);
+      const cup=hcyl(17.5,3,HWMAT,L?22:-22,s,-1.5,pv); hbox(10,48,2,HWMAT,L?22:-22,s,-1,pv);
+      const arm=new THREE.Mesh(new THREE.BoxGeometry(12*S,12*S,1),HWMAT); arm.castShadow=true; mg.add(arm); hwObjs.push(arm);
+      arms.push({mesh:arm,P,cup,mg});
+    }
+  }
+}
+function addFridge(m,mg,fps){
+  const {T,BK,D}=cfg, iw=m.w-2*T, aw=Math.min(iw-6,595), ah=cfg.niche-5, ad=Math.min(540,D-80);
+  const zFront=BK+D-55, z0=zFront-ad, x0=(m.w-aw)/2, y0=T, t=25, ySplit=cfg.splitLow-T;
+  const parts=[[t,ah,ad,x0+t/2,y0+ah/2],[t,ah,ad,x0+aw-t/2,y0+ah/2],[aw,t,ad,x0+aw/2,y0+ah-t/2],[aw,t,ad,x0+aw/2,y0+t/2]];
+  for(const [sx,sy,sz,x,y] of parts) mk(sx,sy,sz,APPL,x,y,z0+sz/2,mg);
+  mk(aw-2*t,ah-2*t,t,APPLIN,x0+aw/2,y0+ah/2,z0+t/2,mg);
+  mk(aw-2*t,40,ad,APPL,x0+aw/2,y0+ySplit,z0+ad/2,mg);
+  const fTop=y0+ah-t, fBot=y0+ySplit+20;
+  for(let i=1;i<=3;i++) mk(aw-2*t-4,5,ad-70,GLASS,x0+aw/2,fBot+(fTop-fBot)*i/4,z0+(ad-70)/2+t,mg);
+  mk(aw-2*t-10,160,ad-90,DRAWER,x0+aw/2,fBot+90,z0+(ad-90)/2+t,mg);
+  const zBot=y0+t, zTop=y0+ySplit-20, dh=(zTop-zBot)/3;
+  for(let i=0;i<3;i++) mk(aw-2*t-10,dh-12,ad-80,DRAWER,x0+aw/2,zBot+dh*i+dh/2,z0+(ad-80)/2+t,mg);
+  // vrata uređaja – zakačena za frontove
+  for(const {pv,f} of fps){
+    if(!f.appl) continue;
+    const pvx=m.w-cfg.gap/2, pvy=f.y0+cfg.gap/2, zl=zFront-(BK+D+1);
+    let ya,yb; if(f.appl==='freezer'){ya=y0;yb=y0+ySplit-22;} else {ya=y0+ySplit+22;yb=y0+ah;}
+    const dz=-zl-3;
+    mk(aw,yb-ya,dz,APPL,(x0+aw/2)-pvx,(ya+yb)/2-pvy,zl+dz/2,pv);
+    mk(aw-60,yb-ya-60,4,APPLIN,(x0+aw/2)-pvx,(ya+yb)/2-pvy,zl-2,pv);
+  }
+}
+
+function build(){
+  clearGroup(cab); clearGroup(dimGroup);
+  doors=[];explodables=[];modGroups=[];pickables=[];arms=[];hwObjs=[];
+  const {carcH,leftW,Zf}=der(), {T,BK,D}=cfg, W=cfg.W, H=cfg.H, offX=-W/2;
+  for(const m of modules()){
+    const mg=new THREE.Group(); mg.position.set((offX+m.x)*S,0,0); mg.userData.base=mg.position.clone();
+    mg.userData.ex=new THREE.Vector3(((m.x+m.w/2)-W/2)/W*0.9,0,m.id==='S'?0.15:0); cab.add(mg); modGroups.push(mg);
+    const fps=[];
+    for(const p of partsFor(m)) for(const inst of p.inst){
+      const geo=new THREE.BoxGeometry(...inst.size.map(v=>v*S));
+      const mesh=new THREE.Mesh(geo,matFor(p).clone()); mesh.castShadow=mesh.receiveShadow=true;
+      const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),edgeMat); e.userData.edge=true; mesh.add(e);
+      mesh.userData={part:p,module:m}; pickables.push(mesh);
+      if(p.front){
+        const f=p.front, fw=inst.size[0], fh=inst.size[1], pv=new THREE.Group(), z=(BK+D+1)*S, g2=cfg.gap/2;
+        const L=f.side==='L';
+        pv.position.set((L?g2:m.w-g2)*S,(f.y0+g2)*S,z); mesh.position.set((L?fw/2:-fw/2)*S,fh/2*S,T/2*S);
+        pv.add(mesh); mg.add(pv); fps.push({pv,f,fw,fh});
+        if(!(f.id in openState)) openState[f.id]={t:0,c:0};
+        mesh.userData.doorId=f.id;
+        doors.push({id:f.id,pv,sign:L?-1:1,max:THREE.MathUtils.degToRad(f.appl?95:100),base:pv.position.clone(),ex:new THREE.Vector3(0,0,1)});
+      }else{
+        mesh.position.set(...inst.pos.map(v=>v*S)); mesh.userData.base=mesh.position.clone(); mesh.userData.ex=new THREE.Vector3(...inst.ex);
+        mg.add(mesh); explodables.push(mesh);
+      }
+    }
+    addHardware(m,mg,fps);
+    if(m.id==='R') addFridge(m,mg,fps);
+    if(m.id!=='S') dimGroup.add(label(`${m.id} · ${m.w}×${carcH}`,'lbl',new THREE.Vector3((offX+m.x+m.w/2)*S,carcH*0.55*S,(Zf+40)*S)));
+  }
+  const zf=(Zf+20)*S;
+  dimLine(new THREE.Vector3(offX*S,(H+60)*S,zf),new THREE.Vector3(-offX*S,(H+60)*S,zf),`${W} mm`,new THREE.Vector3(0,0.02,0));
+  dimLine(new THREE.Vector3((offX-80)*S,0,zf),new THREE.Vector3((offX-80)*S,H*S,zf),`${H} mm`,new THREE.Vector3(0.02,0,0));
+  dimLine(new THREE.Vector3((offX-80)*S,(H-40)*S,0),new THREE.Vector3((offX-80)*S,(H-40)*S,Zf*S),`${Zf} mm`,new THREE.Vector3(0,0.02,0));
+  setDims(dimsOn); edgesVisible(edgesOn); renderDoorBtns(); buildRoom(); room.visible=roomOn;
+  document.getElementById('tot').innerHTML=`<b>Ukupno:</b> ${W} × ${H} mm, dubina ${Zf} mm<br><span class="muted desk">Ostava ${leftW} · frižider ${cfg.rightW} · polica ${cfg.bookW} mm</span>`;
+  selected=null; renderCut(); renderHw(); renderChk();
+}
+
+// ---------- krojna lista ----------
+function cutRows(merge){
+  const out={}; Object.keys(SHEETS).forEach(k=>out[k]=[]);
+  for(const m of modules()) for(const p of partsFor(m)){
+    const r={mods:[m.id],names:[p.name],qty:p.qty,L:p.L,W:p.W,kant:p.kant,key:`${m.id}|${p.name}`};
+    if(merge){const f=out[p.sheet].find(x=>x.L===r.L&&x.W===r.W&&x.kant.join()===r.kant.join());
+      if(f){f.qty+=r.qty;if(!f.mods.includes(m.id))f.mods.push(m.id);if(!f.names.includes(p.name))f.names.push(p.name);continue;}}
+    out[p.sheet].push(r);
+  }
+  return out;
+}
+const kTxt=v=>v?String(v):'';
+function renderCut(){
+  const rows=cutRows(document.getElementById('merge').checked); let html='',poz=1; const kant={}, areas=[];
+  for(const k in rows){
+    if(!rows[k].length) continue; let area=0;
+    html+=`<h3>${SHEETS[k]()}</h3><table class="cut"><thead><tr><th>Poz</th><th>Mod</th><th>Element</th><th>Kom</th><th>Dužina</th><th>Širina</th><th class="k">L1</th><th class="k">L2</th><th class="k">Š1</th><th class="k">Š2</th></tr></thead><tbody>`;
+    for(const r of rows[k]){
+      area+=r.qty*r.L*r.W/1e6; const col=k==='oak'?'hrast':'bela';
+      r.kant.forEach((v,i)=>{if(!v)return;const key=`ABS ${v} mm – ${col}`;kant[key]=(kant[key]||0)+(i<2?r.L:r.W)*r.qty;});
+      const over=(k==='white'||k==='oak')&&Math.max(r.L,r.W)>2800?' <span class="warn">&gt;2800!</span>':'';
+      html+=`<tr data-key="${r.mods.map(id=>id+'|'+r.names[0]).join(' ')}"><td>${poz++}</td><td>${r.mods.join(', ')}</td><td>${r.names.join(' / ')}${over}</td><td><b>${r.qty}</b></td><td><b>${r.L}</b></td><td><b>${r.W}</b></td>${r.kant.map(v=>`<td class="k">${kTxt(v)}</td>`).join('')}</tr>`;
+    }
+    const plates=Math.max(1,Math.ceil(area*1.2/5.796)); areas.push([SHEETS[k](),area]);
+    html+=`</tbody><tfoot><tr><td colspan="10">Neto površina: <b>${area.toFixed(2)} m²</b> · ≈ ${plates} ${plates===1?'ploča':(plates<5?'ploče':'ploča')} 2800×2070 (sa ~20% otpada)</td></tr></tfoot></table>`;
+  }
+  document.getElementById('cutList').innerHTML=html;
+  let s='<b>Kant traka (ukupno, +10% rezerve):</b><ul>'; for(const k in kant) s+=`<li>${k}: <b>${(kant[k]/1000*1.1).toFixed(1)} m</b></li>`;
+  s+='</ul><b>Površine:</b><ul>'+areas.map(([n,a])=>`<li>${n}: ${a.toFixed(2)} m²</li>`).join('')+'</ul>';
+  document.getElementById('cutSum').innerHTML=s;
+  document.querySelectorAll('#cutList tbody tr').forEach(tr=>tr.addEventListener('click',()=>selectByKey(tr.dataset.key)));
+}
+function csv(){
+  const rows=cutRows(document.getElementById('merge').checked);
+  let out='Materijal\tPoz\tModul\tElement\tKom\tDuzina\tSirina\tKant L1\tKant L2\tKant S1\tKant S2\n',poz=1;
+  for(const k in rows) for(const r of rows[k]) out+=[SHEETS[k](),poz++,r.mods.join(','),r.names.join('/'),r.qty,r.L,r.W,...r.kant.map(kTxt)].join('\t')+'\n';
+  const msg=document.getElementById('csvMsg');
+  navigator.clipboard.writeText(out).then(()=>msg.textContent='Kopirano – nalepi u Excel.',()=>msg.textContent='Kopiranje nije dozvoljeno u ovom pregledaču.');
+}
+function renderHw(){
+  const ms=modules(); let nH=0, nSh=0; const per=[];
+  for(const m of ms){ let h=0; for(const f of frontsFor(m)) if(!f.appl){ const n=hingeSpots(f.y1-f.y0-cfg.gap).length; h+=n; per.push(`${f.short}: ${n}`);} nH+=h;
+    for(const p of partsFor(m)) if(p.shelf) nSh+=p.qty; }
+  const li=[
+    `<b>Šarke 35 mm, ravne (full overlay)</b> sa pločicom: <b>${nH} kom</b> (${per.join(', ')})`,
+    `<b>Komplet za ugradnju frižidera</b> (klizni nosači za front frižidera i zamrzivača) – dolazi uz ugradni frižider`,
+    `<b>Nosači polica</b> (klin Ø5 + plastični držač): <b>${nSh*4} kom</b> – 4 po polici`,
+    `Konfirmat 7×50 (krov, dno, fiksne police, pregrada): <b>~${8+12+8+4+8} kom</b> + čepovi (beli i hrast)`,
+    `Vijci 4×40 za pričvršćivanje hrast stranice i spajanje korpusa međusobno: <b>~16 kom</b>`,
+    `Letvica + ugaonici za hrast lajsnu ispod plafona: <b>1 komplet</b>`,
+    `Ugaonici/anker za zid protiv prevrtanja: <b>6 kom</b> (2 po koloni)`,
+    `Ventilaciona rešetka iznad frižidera (ako je traži uputstvo uređaja): <b>1 kom</b>`,
+    `Ekseri/klamerice za HDF leđa: <b>~80 kom</b>`,
+  ];
+  document.getElementById('hwList').innerHTML='<ul>'+li.map(x=>`<li>${x}</li>`).join('')+'</ul>';
+}
+function renderChk(){
+  const {leftW,carcH}=der(), niW=cfg.rightW-2*cfg.T, out=[];
+  out.push(`Širina ostave (izračunato): <b>${leftW} mm</b>${leftW<300?' <span class="warn">premalo!</span>':''}`);
+  out.push(`Niša za frižider: <b>${niW} × ${cfg.niche} × ${cfg.D} mm</b> (š × v × d)${niW<560?' <span class="warn">uže od 560 – frižider neće stati!</span>':''}`);
+  out.push(`Visina korpusa: <b>${carcH} mm</b>${carcH>2800?' <span class="warn">duže od ploče 2800!</span>':''}`);
+  document.getElementById('chk').innerHTML=out.join('<br>');
+}
+
+// ---------- forma ----------
+const FIELDS=[
+  ['Ukupno'],['H','Ukupna visina (do plafona)'],['W','Ukupna širina'],['D','Dubina korpusa (bez leđa i fronta)'],['T','Debljina ploče'],['frieze','Visina hrast lajsne gore'],
+  ['Kolone'],['rightW','Širina kolone za frižider'],['bookW','Širina hrast police'],
+  ['Frontovi (od poda)'],['splitLow','Podela – donja (vrh zamrzivača)'],['splitHigh','Podela – gornja (vrh frižidera)'],
+  ['Unutrašnjost'],['niche','Visina niše za frižider'],['fixShelf','Ostava: visina fiksne police'],['divX','Ostava: širina prostora za kese'],
+  ['shelvesLow','Ostava: police dole desno'],['shelvesTop','Ostava: police gore'],['shelvesUp','Police iznad frižidera'],['bookShelves','Hrast polica: broj polica'],
+];
+function renderForm(){
+  const el=document.getElementById('form');
+  el.innerHTML='<div class="g">'+FIELDS.map(f=>f.length===1?`<h4>${f[0]}</h4>`:`<label for="f_${f[0]}">${f[1]}</label><input type="number" id="f_${f[0]}" data-g="${f[0]}" value="${cfg[f[0]]}">`).join('')+'</div>';
+  el.querySelectorAll('[data-g]').forEach(i=>i.addEventListener('change',()=>{cfg[i.dataset.g]=Math.max(0,parseInt(i.value)||0);build();}));
+}
+
+// ---------- selekcija ----------
+let selected=null;
+function select(mesh){
+  if(selected) selected.material.emissive.setHex(0x000000);
+  selected=mesh; document.querySelectorAll('#cutList tr.hl').forEach(t=>t.classList.remove('hl'));
+  if(!mesh) return;
+  mesh.material.emissive.setHex(0x2a5bd7); mesh.material.emissiveIntensity=0.35;
+  const {part:p,module:m}=mesh.userData, key=`${m.id}|${p.name}`;
+  document.getElementById('info').innerHTML=`<b>${m.id} – ${p.name}</b> <span class="muted">(${p.qty} kom)</span><br>${p.L} × ${p.W} × ${p.th} mm<br><span class="muted">${SHEETS[p.sheet]()}<br>Kant L1/L2/Š1/Š2: ${p.kant.map(v=>v||'–').join(' / ')}</span><div style="margin-top:6px">${m.name}</div><div id="tot"></div>`;
+  document.querySelectorAll('#cutList tbody tr').forEach(tr=>{if(tr.dataset.key.split(' ').includes(key)){tr.classList.add('hl');tr.scrollIntoView({block:'nearest'});}});
+}
+function selectByKey(key){const k=key.split(' ')[0];const mesh=pickables.find(o=>`${o.userData.module.id}|${o.userData.part.name}`===k);if(mesh)select(mesh);}
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2(); let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5) return;
+  const r=renderer.domElement.getBoundingClientRect(); ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(ptr,camera); const hit=ray.intersectObjects(pickables,false)[0];
+  select(hit?hit.object:null); if(hit&&hit.object.userData.doorId) toggleDoor(hit.object.userData.doorId);
+});
+
+// ---------- kontrole ----------
+let exT=0,exCur=0,dimsOn=true,edgesOn=true,hwOn=true,roomOn=true;
+function allFronts(){return modules().flatMap(frontsFor);}
+function renderDoorBtns(){
+  const box=document.getElementById('doorBtns'); box.innerHTML='';
+  for(const f of allFronts()){const st=openState[f.id];if(!st)continue;const b=document.createElement('button');b.textContent=(st.t?'Zatvori: ':'Otvori: ')+f.short;if(st.t)b.classList.add('on');b.onclick=()=>toggleDoor(f.id);box.appendChild(b);}
+  const any=allFronts().some(f=>openState[f.id]&&openState[f.id].t); const ba=document.getElementById('bOpen'); ba.textContent=any?'Zatvori sve':'Otvori sve'; ba.classList.toggle('on',any);
+}
+function toggleDoor(id){openState[id].t=openState[id].t?0:1;renderDoorBtns();}
+document.getElementById('bOpen').onclick=()=>{const any=allFronts().some(f=>openState[f.id].t);for(const f of allFronts())openState[f.id].t=any?0:1;renderDoorBtns();};
+function setDims(on){dimGroup.traverse(o=>o.visible=on);}
+function edgesVisible(on){cab.traverse(o=>{if(o.userData&&o.userData.edge)o.visible=on;});}
+const tog=(id,fn)=>{const b=document.getElementById(id);b.onclick=()=>{b.classList.toggle('on');fn(b.classList.contains('on'));};};
+tog('bExpl',on=>exT=on?1:0); tog('bDims',on=>{dimsOn=on;setDims(on);}); tog('bEdges',on=>{edgesOn=on;edgesVisible(on);});
+tog('bRoom',on=>{roomOn=on;room.visible=on;}); tog('bHw',on=>hwOn=on);
+function camTo(p,t){camera.position.set(...p);controls.target.set(...t);controls.update();}
+const portrait=()=>camera.aspect<0.9;
+const fitDist=()=>{const tn=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));return Math.max((cfg.W*S*(portrait()?0.62:0.75))/(tn*Math.min(camera.aspect,1.8)),cfg.H*S*0.6/tn);};
+const cy=()=>cfg.H*S/2;
+document.getElementById('vFront').onclick=()=>{const d=fitDist();camTo([0,cy(),d],[0,cy(),0.3]);};
+document.getElementById('v3d').onclick=()=>{const d=fitDist();camTo([-d*0.5,cy()+0.3,d*1.05],[0,cy()-0.1,0.3]);};
+document.getElementById('vRoom').onclick=()=>camTo([-0.7,1.65,3.4],[0,1.35,0.2]);
+document.getElementById('merge').onchange=renderCut;
+document.getElementById('bCsv').onclick=csv;
+document.getElementById('bReset').onclick=()=>{cfg={...DEFAULTS};renderForm();build();};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button,.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on');document.getElementById(b.dataset.tab).classList.add('on');});
+
+const keys={};
+addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;keys[e.code]=true;if(e.code.startsWith('Arrow'))e.preventDefault();});
+addEventListener('keyup',e=>keys[e.code]=false);
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
+const vF=new THREE.Vector3(),vR=new THREE.Vector3(),vD=new THREE.Vector3();
+function move(dt){
+  const sp=((keys.ShiftLeft||keys.ShiftRight)?4:1.3)*dt; camera.getWorldDirection(vF); vF.y=0; if(vF.lengthSq()<1e-6)return; vF.normalize();
+  vR.crossVectors(vF,camera.up).normalize(); vD.set(0,0,0);
+  if(keys.KeyW||keys.ArrowUp)vD.add(vF); if(keys.KeyS||keys.ArrowDown)vD.sub(vF); if(keys.KeyD||keys.ArrowRight)vD.add(vR); if(keys.KeyA||keys.ArrowLeft)vD.sub(vR);
+  if(keys.KeyE||keys.Space)vD.y+=1; if(keys.KeyQ||keys.KeyC)vD.y-=1;
+  if(vD.lengthSq()){vD.normalize().multiplyScalar(sp);camera.position.add(vD);controls.target.add(vD);}
+}
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);labelRenderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(view);
+
+const _w=new THREE.Vector3(),_l=new THREE.Vector3();
+function updateHardware(){
+  const vis=hwOn&&exCur<0.02; for(const o of hwObjs)o.visible=vis; if(!vis)return;
+  cab.updateMatrixWorld(true);
+  for(const a of arms){a.cup.getWorldPosition(_w);_l.copy(_w);a.mg.worldToLocal(_l);a.mesh.position.copy(a.P).lerp(_l,0.5);a.mesh.scale.z=Math.max(1e-4,a.P.distanceTo(_l));a.mesh.lookAt(_w);}
+}
+const clock=new THREE.Clock();
+function tick(){
+  const dt=Math.min(clock.getDelta(),0.05),k=Math.min(1,dt*5);
+  exCur+=(exT-exCur)*k; for(const id in openState){const o=openState[id];o.c+=(o.t-o.c)*k;}
+  for(const d of doors){d.pv.rotation.y=openState[d.id].c*d.max*d.sign;d.pv.position.copy(d.base).addScaledVector(d.ex,exCur*0.15);}
+  for(const o of explodables)o.position.copy(o.userData.base).addScaledVector(o.userData.ex,exCur*0.1);
+  for(const g of modGroups)g.position.copy(g.userData.base).addScaledVector(g.userData.ex,exCur);
+  if(ceiling) ceiling.visible=camera.position.y<cfg.H*S;
+  updateHardware(); move(dt); controls.update();
+  renderer.render(scene,camera); labelRenderer.render(scene,camera); requestAnimationFrame(tick);
+}
+function start(d){
+  if(d&&d.cfg) cfg={...DEFAULTS,...d.cfg};
+  renderForm(); build(); resize(); document.getElementById('v3d').click(); tick();
+}
+window.claude?.hot?.snapshot?.(()=>({cfg}));
+if(window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
