@@ -145,7 +145,7 @@ table.spec td{text-align:left}
         <li><b>Raspored s leva na desno:</b> hrast bočna stranica (vidna) → <b>ostava</b> (L) → <b>kolona za ugradni frižider</b> (R) → <b>uska otvorena polica od hrasta</b> (P) uz zid. Preko svega, ispod plafona, ide <b>hrast lajsna</b> (frizna daska).</li>
         <li><b>Korpusi L i R</b> idu od poda do lajsne u jednom komadu (visina = ukupna visina − lajsna). Stranice idu celom visinom, krov i dno su između stranica. Ploča 2800 mm je dovoljna za stranice.</li>
         <li><b>Ostava (L):</b> dole je vertikalna pregrada – levo uzak prostor za kese (bez polica), desno police; iznad fiksne police su police preko cele širine. Tri vrata jedna iznad drugih, šarke levo.</li>
-        <li><b>Kolona za frižider (R):</b> niša za ugradni frižider sa zamrzivačem, iznad nje fiksna polica i ormarić sa policama. Frontovi frižidera i zamrzivača se kače na vrata uređaja kliznim nosačima (door‑on‑door) koji dolaze uz frižider. Gornja vrata imaju šarke desno.</li>
+        <li><b>Kolona za frižider (R):</b> niša za ugradni frižider sa zamrzivačem, iznad nje fiksna polica i ormarić sa policama. Sva tri fronta u ovoj koloni (zamrzivač, frižider, gornja vrata) imaju šarke na desnoj stranici. U modelu je niša prazna – samo prostor za uređaj.</li>
         <li><b>Niša za frižider:</b> unutrašnja širina i visina moraju da odgovaraju ugradnim merama iz uputstva frižidera (obično širina 560–570, visina 1775–1780, dubina ≥ 550 mm). U niši nema HDF leđa zbog ventilacije; obezbediti otvor za vazduh iza i iznad uređaja prema uputstvu.</li>
         <li><b>Frontovi</b> su preklopni (full overlay), 3 mm manji po visini i širini. Podela frontova je ista u obe kolone, pa su fuge u liniji.</li>
         <li><b>Visoki elementi</b> obavezno pričvrstiti za zid ugaonicima/ankerima protiv prevrtanja.</li>
@@ -306,7 +306,6 @@ function addHardware(m,mg,fps){
   }
   for(const {pv,f,fw,fh} of fps){
     tagStep=f.appl?10:11;
-    if(f.appl) continue;
     const L=f.side==='L', xs=L?T:m.w-T, dir=L?1:-1;
     for(const s of hingeSpots(fh)){
       const yh=f.y0+g2+s;
@@ -362,7 +361,7 @@ function build(){
         pv.add(mesh); mg.add(pv); fps.push({pv,f,fw,fh});
         if(!(f.id in openState)) openState[f.id]={t:0,c:0};
         mesh.userData.doorId=f.id;
-        doors.push({id:f.id,pv,sign:L?-1:1,max:THREE.MathUtils.degToRad(f.appl?95:100),base:pv.position.clone(),ex:new THREE.Vector3(0,0,1)});
+        doors.push({id:f.id,pv,sign:L?-1:1,max:THREE.MathUtils.degToRad(100),base:pv.position.clone(),ex:new THREE.Vector3(0,0,1)});
       }else{
         mesh.position.set(...inst.pos.map(v=>v*S)); mesh.userData.base=mesh.position.clone(); mesh.userData.ex=new THREE.Vector3(...inst.ex);
         mg.add(mesh); explodables.push(mesh);
@@ -452,7 +451,7 @@ const STEPS=[
   ['Pričvrsti za zid','Na vrhu svake kolone, uz zid, stavi metalni ugaonik: jedan krak vijkom za krov korpusa, drugi tiplom i vijkom u zid (ljubičasto). Ovo sprečava prevrtanje.'],
   ['Lajsna ispod plafona','Na krov korpusa ušrafi letvicu 30×30 mm celom dužinom. Hrast lajsnu prisloni spreda i ušrafi je sa zadnje strane kroz letvicu vijcima 4×40 (narandžasto) – spreda se ništa ne vidi.'],
   ['Police','Ubaci nosače polica (klin Ø5 sa plastičnim držačem) u rupe na željenoj visini i spusti police na njih.'],
-  ['Frižider i njegovi frontovi','Uguraj frižider u nišu i pričvrsti ga za korpus prema uputstvu uređaja. Preko kompleta kliznih nosača zakači front frižidera i front zamrzivača.'],
+  ['Vrata niše za frižider i zamrzivač','Niša ostaje prazna (prostor za frižider). Vrata gornjeg i donjeg dela niše kače se na šarke na desnoj stranici, isto kao ostala vrata.'],
   ['Vrata i podešavanje','Ušrafi pločice šarki na stranice i čašice šarki u vrata, okači vrata i podesi fuge od 3 mm šrafovima za podešavanje na šarkama.'],
 ];
 function stepFor(m,p){
@@ -546,11 +545,10 @@ function csv(){
 }
 function renderHw(){
   const ms=modules(), sc=screwCounts(); let nH=0, nSh=0; const per=[];
-  for(const m of ms){ let h=0; for(const f of frontsFor(m)) if(!f.appl){ const n=hingeSpots(f.y1-f.y0-cfg.gap).length; h+=n; per.push(`${f.short}: ${n}`);} nH+=h;
+  for(const m of ms){ let h=0; for(const f of frontsFor(m)){ const n=hingeSpots(f.y1-f.y0-cfg.gap).length; h+=n; per.push(`${f.short}: ${n}`);} nH+=h;
     for(const p of partsFor(m)) if(p.shelf) nSh+=p.qty; }
   const li=[
     `<b>Šarke 35 mm, ravne (full overlay)</b> sa pločicom: <b>${nH} kom</b> (${per.join(', ')})`,
-    `<b>Komplet za ugradnju frižidera</b> (klizni nosači za front frižidera i zamrzivača) – dolazi uz ugradni frižider`,
     `<b>Nosači polica</b> (klin Ø5 + plastični držač): <b>${nSh*4} kom</b> – 4 po polici`,
     `Konfirmat 7×50: <b>${sc.konf||0} kom</b> + isto toliko čepova (beli i hrast)`,
     `Vijci 4×30 za hrast bočnu stranicu (iznutra): <b>${sc.vijak||0} kom</b>`,
