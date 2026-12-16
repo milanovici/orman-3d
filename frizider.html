@@ -306,7 +306,7 @@ function addHardware(m,mg,fps){
   }
   for(const {pv,f,fw,fh} of fps){
     tagStep=f.appl?10:11;
-    if(f.appl){ for(const s of [120,fh-120]) hbox(30,60,8,HWMAT,-fw+70,s,-5,pv); continue; }
+    if(f.appl) continue;
     const L=f.side==='L', xs=L?T:m.w-T, dir=L?1:-1;
     for(const s of hingeSpots(fh)){
       const yh=f.y0+g2+s;
@@ -370,7 +370,6 @@ function build(){
     }
     addHardware(m,mg,fps);
     addScrews(m,mg);
-    if(m.id==='R') addFridge(m,mg,fps);
     if(m.id!=='S') dimGroup.add(label(`${m.id} · ${m.w}×${carcH}`,'lbl',new THREE.Vector3((offX+m.x+m.w/2)*S,carcH*0.55*S,(Zf+40)*S)));
   }
   const zf=(Zf+20)*S;
