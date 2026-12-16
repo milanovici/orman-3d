@@ -43,6 +43,17 @@ ul{padding-left:18px;margin:6px 0} li{margin:3px 0}
 .lbl{font:600 11px system-ui,sans-serif;background:rgba(29,29,31,.82);color:#fff;padding:2px 6px;border-radius:5px;white-space:nowrap}
 .dim{font:600 12px system-ui,sans-serif;background:#fff;color:#c0392b;border:1px solid #c0392b;padding:1px 6px;border-radius:5px;white-space:nowrap}
 .tab{display:none}.tab.on{display:block}
+#steps{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;width:min(640px,calc(100% - 24px));background:#fff;border-radius:10px;padding:10px 14px;box-shadow:0 4px 18px rgba(0,0,0,.2);z-index:6}
+#steps[hidden]{display:none}
+#steps .sh{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+#steps .sh b{font-size:15px}
+#stText{margin:6px 0;font-size:13px}
+body.stepmode #help,body.stepmode #info{display:none}
+.leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#444;margin-top:6px}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+ol.st li{cursor:pointer;margin:6px 0}
+ol.st li:hover{color:#c8371e}
+table.spec td{text-align:left}
 .mob{display:none}
 @media (max-width:820px){
   #app{grid-template-columns:1fr;height:100vh;height:100dvh}
@@ -74,11 +85,19 @@ ul{padding-left:18px;margin:6px 0} li{margin:3px 0}
       <button id="bEdges" class="on">Ivice</button>
       <button id="bRoom" class="on">Prostorija</button>
       <button id="bHw" class="on">Okov</button>
+      <button id="bScrews">Šrafovi</button>
+      <button id="bSteps">Uputstvo za sklapanje</button>
       <button id="vFront">Pogled spreda</button>
       <button id="v3d">3D pogled</button>
       <button id="vRoom">Iz sobe</button>
     </div>
     <div id="info"><b>Klikni / dodirni bilo koju ploču</b><br><span class="muted"><span class="desk">da vidiš njene mere i poziciju u krojnoj listi. </span>Klik na vrata ih otvara i zatvara.</span><div class="mob muted" style="margin-top:4px">1 prst: okretanje · 2 prsta: zum i pomeranje</div><div id="tot" style="margin-top:6px"></div></div>
+    <div id="steps" hidden>
+      <div class="sh"><b id="stTitle"></b><span id="stNum" class="muted"></span></div>
+      <div id="stText"></div>
+      <div class="row"><button id="stPrev">‹ Nazad</button><button id="stNext" class="on">Dalje ›</button><button id="stClose">Zatvori</button></div>
+      <div class="leg" id="leg1"></div>
+    </div>
     <div id="help">
       <b>Kretanje:</b> levi klik + vuci = rotacija · desni klik + vuci = pomeranje · točkić = zum<br>
       <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / strelice = hodanje · <kbd>E</kbd>/<kbd>Q</kbd> = gore/dole · <kbd>Shift</kbd> = brže
@@ -89,6 +108,7 @@ ul{padding-left:18px;margin:6px 0} li{margin:3px 0}
       <button data-tab="cut" class="on">Krojna lista</button>
       <button data-tab="dims">Dimenzije</button>
       <button data-tab="hw">Okov</button>
+      <button data-tab="asm">Sklapanje</button>
       <button data-tab="notes">Napomene</button>
     </div>
     <div id="cut" class="tab on">
@@ -110,6 +130,15 @@ ul{padding-left:18px;margin:6px 0} li{margin:3px 0}
       <button id="bReset" style="margin-top:10px">Vrati podrazumevane mere</button>
     </div>
     <div id="hw" class="tab"><h2>Okov i potrošni materijal</h2><div id="hwList"></div></div>
+    <div id="asm" class="tab">
+      <h2>Sklapanje korak po korak</h2>
+      <div class="muted">Klikni na korak da ga vidiš u 3D. Dugme „Šrafovi“ prikazuje sve šrafove i pravi ploče providnim, da se vidi gde šraf ulazi.</div>
+      <div class="leg" id="leg2"></div>
+      <ol class="st" id="stList"></ol>
+      <h3>Kako se buši i šrafi</h3>
+      <table class="spec"><tbody id="specBody"></tbody></table>
+      <div id="screwSum" class="sum"></div>
+    </div>
     <div id="notes" class="tab">
       <h2>Napomene o konstrukciji</h2>
       <ul>
@@ -262,18 +291,21 @@ function dimLine(a,b,text,tick){
   dimGroup.add(label(text,'dim',a.clone().lerp(b,0.5)));
 }
 function clearGroup(g){[...g.children].forEach(c=>{c.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.element&&o.element.parentNode)o.element.parentNode.removeChild(o.element);});g.remove(c);});}
-function mk(sx,sy,sz,mat,x,y,z,parent){const o=new THREE.Mesh(new THREE.BoxGeometry(sx*S,sy*S,sz*S),mat);o.position.set(x*S,y*S,z*S);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
-function hbox(...a){const o=mk(...a);hwObjs.push(o);return o;}
-function hcyl(r,len,mat,x,y,z,parent){const o=new THREE.Mesh(new THREE.CylinderGeometry(r*S,r*S,len*S,24),mat);o.rotation.x=Math.PI/2;o.position.set(x*S,y*S,z*S);parent.add(o);hwObjs.push(o);return o;}
+let tagStep=0, tagged=[];
+function mk(sx,sy,sz,mat,x,y,z,parent){const o=new THREE.Mesh(new THREE.BoxGeometry(sx*S,sy*S,sz*S),mat);o.position.set(x*S,y*S,z*S);o.castShadow=true;o.receiveShadow=true;o.userData.step=tagStep;parent.add(o);tagged.push(o);return o;}
+function hbox(...a){const o=mk(...a);o.userData.hw=true;hwObjs.push(o);return o;}
+function hcyl(r,len,mat,x,y,z,parent){const o=new THREE.Mesh(new THREE.CylinderGeometry(r*S,r*S,len*S,24),mat);o.rotation.x=Math.PI/2;o.position.set(x*S,y*S,z*S);o.userData.step=tagStep;o.userData.hw=true;parent.add(o);hwObjs.push(o);return o;}
 function hingeSpots(fh){const n=fh<=650?2:fh<=1300?3:4,o=100;const r=[];for(let i=0;i<n;i++)r.push(o+(fh-2*o)*i/(n-1));return r;}
 
 function addHardware(m,mg,fps){
   const {T,BK,D}=cfg, zF=BK+D, g2=cfg.gap/2;
+  tagStep=9;
   for(const p of partsFor(m)) if(p.shelf) for(const inst of p.inst){
     const y=inst.pos[1]-T/2-4, xl=inst.pos[0]-inst.size[0]/2-1, xr=inst.pos[0]+inst.size[0]/2+1, sd=inst.size[2];
     for(const [x,dir] of [[xl,1],[xr,-1]]) for(const z of [BK+35,BK+sd-35]) hbox(9,8,12,PLASTIC,x+dir*4.5,y,z,mg);
   }
   for(const {pv,f,fw,fh} of fps){
+    tagStep=f.appl?10:11;
     if(f.appl){ for(const s of [120,fh-120]) hbox(30,60,8,HWMAT,-fw+70,s,-5,pv); continue; }
     const L=f.side==='L', xs=L?T:m.w-T, dir=L?1:-1;
     for(const s of hingeSpots(fh)){
@@ -281,12 +313,13 @@ function addHardware(m,mg,fps){
       hbox(4,50,14,HWMAT,xs+dir*2,yh,zF-37,mg); hbox(8,22,18,HWMAT,xs+dir*7,yh,zF-37,mg);
       const P=new THREE.Vector3((xs+dir*9)*S,yh*S,(zF-37)*S);
       const cup=hcyl(17.5,3,HWMAT,L?22:-22,s,-1.5,pv); hbox(10,48,2,HWMAT,L?22:-22,s,-1,pv);
-      const arm=new THREE.Mesh(new THREE.BoxGeometry(12*S,12*S,1),HWMAT); arm.castShadow=true; mg.add(arm); hwObjs.push(arm);
+      const arm=new THREE.Mesh(new THREE.BoxGeometry(12*S,12*S,1),HWMAT); arm.castShadow=true; arm.userData.step=11; arm.userData.hw=true; mg.add(arm); hwObjs.push(arm);
       arms.push({mesh:arm,P,cup,mg});
     }
   }
 }
 function addFridge(m,mg,fps){
+  tagStep=10;
   const {T,BK,D}=cfg, iw=m.w-2*T, aw=Math.min(iw-6,595), ah=cfg.niche-5, ad=Math.min(540,D-80);
   const zFront=BK+D-55, z0=zFront-ad, x0=(m.w-aw)/2, y0=T, t=25, ySplit=cfg.splitLow-T;
   const parts=[[t,ah,ad,x0+t/2,y0+ah/2],[t,ah,ad,x0+aw-t/2,y0+ah/2],[aw,t,ad,x0+aw/2,y0+ah-t/2],[aw,t,ad,x0+aw/2,y0+t/2]];
@@ -311,7 +344,7 @@ function addFridge(m,mg,fps){
 
 function build(){
   clearGroup(cab); clearGroup(dimGroup);
-  doors=[];explodables=[];modGroups=[];pickables=[];arms=[];hwObjs=[];
+  doors=[];explodables=[];modGroups=[];pickables=[];arms=[];hwObjs=[];tagged=[];screwObjs=[];
   const {carcH,leftW,Zf}=der(), {T,BK,D}=cfg, W=cfg.W, H=cfg.H, offX=-W/2;
   for(const m of modules()){
     const mg=new THREE.Group(); mg.position.set((offX+m.x)*S,0,0); mg.userData.base=mg.position.clone();
@@ -321,7 +354,7 @@ function build(){
       const geo=new THREE.BoxGeometry(...inst.size.map(v=>v*S));
       const mesh=new THREE.Mesh(geo,matFor(p).clone()); mesh.castShadow=mesh.receiveShadow=true;
       const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),edgeMat); e.userData.edge=true; mesh.add(e);
-      mesh.userData={part:p,module:m}; pickables.push(mesh);
+      mesh.userData={part:p,module:m,step:stepFor(m,p)}; pickables.push(mesh);
       if(p.front){
         const f=p.front, fw=inst.size[0], fh=inst.size[1], pv=new THREE.Group(), z=(BK+D+1)*S, g2=cfg.gap/2;
         const L=f.side==='L';
@@ -336,6 +369,7 @@ function build(){
       }
     }
     addHardware(m,mg,fps);
+    addScrews(m,mg);
     if(m.id==='R') addFridge(m,mg,fps);
     if(m.id!=='S') dimGroup.add(label(`${m.id} · ${m.w}×${carcH}`,'lbl',new THREE.Vector3((offX+m.x+m.w/2)*S,carcH*0.55*S,(Zf+40)*S)));
   }
@@ -345,7 +379,131 @@ function build(){
   dimLine(new THREE.Vector3((offX-80)*S,(H-40)*S,0),new THREE.Vector3((offX-80)*S,(H-40)*S,Zf*S),`${Zf} mm`,new THREE.Vector3(0,0.02,0));
   setDims(dimsOn); edgesVisible(edgesOn); renderDoorBtns(); buildRoom(); room.visible=roomOn;
   document.getElementById('tot').innerHTML=`<b>Ukupno:</b> ${W} × ${H} mm, dubina ${Zf} mm<br><span class="muted desk">Ostava ${leftW} · frižider ${cfg.rightW} · polica ${cfg.bookW} mm</span>`;
-  selected=null; renderCut(); renderHw(); renderChk();
+  selected=null; setXray(screwsOn); applyStepHighlight(); renderCut(); renderHw(); renderChk(); renderAsm();
+}
+
+
+// ---------- šrafovi ----------
+const SCREW={
+  konf:{n:'Konfirmat 7×50',c:0xd62d20,css:'#d62d20',r:3.5,head:6},
+  vijak:{n:'Vijak 4×30 (hrast stranica, iznutra)',c:0x1e9e4a,css:'#1e9e4a',r:2,head:4.5},
+  hol:{n:'Spojni vijak – holender (kolone međusobno)',c:0x2266dd,css:'#2266dd',r:2.5,head:6},
+  anker:{n:'Ugaonik + tipl i vijak u zid',c:0x8a3fd1,css:'#8a3fd1',r:3,head:6},
+  lajsna:{n:'Vijak 4×40 kroz letvicu u lajsnu',c:0xe07b12,css:'#e07b12',r:2,head:4.5},
+};
+const SCREWMAT={}; for(const k in SCREW) SCREWMAT[k]=new THREE.MeshStandardMaterial({color:SCREW[k].c,roughness:0.4,metalness:0.3,emissive:SCREW[k].c,emissiveIntensity:0.25});
+const CLEAT=new THREE.MeshStandardMaterial({color:0xd9c7a8,roughness:0.7});
+let screwObjs=[];
+function screwsFor(m){
+  const {carcH,Zf}=der(), {T,BK,D}=cfg, w=m.w, out=[];
+  const add=(type,pos,dir,len,step)=>out.push({type,pos,dir,len,step});
+  if(m.id==='S'){
+    const fl=cfg.W-T, n=Math.max(2,Math.round(fl/400)+1);
+    for(let i=0;i<n;i++){ const x=T+60+(fl-120)*i/(n-1); add('lajsna',[x,carcH+cfg.frieze/2,Zf-T-30],[0,0,1],45,8); }
+    return out;
+  }
+  const dep=m.id==='P'?Zf-BK:D;
+  const zs=[BK+50,BK+dep-50]; if(dep>400) zs.splice(1,0,BK+dep/2);
+  const hor=[T/2,carcH-T/2];
+  if(m.id==='L') hor.push(cfg.fixShelf-T/2);
+  if(m.id==='R') hor.push(T+cfg.niche+T/2);
+  const st={L:1,R:3,P:4}[m.id];
+  for(const y of hor) for(const z of zs){ add('konf',[0,y,z],[1,0,0],50,st); add('konf',[w,y,z],[-1,0,0],50,st); }
+  if(m.id==='L'){
+    const xc=T+cfg.divX+T/2;
+    for(const z of zs){ add('konf',[xc,0,z],[0,1,0],50,1); add('konf',[xc,cfg.fixShelf,z],[0,-1,0],50,1); }
+    // hrast bočna stranica – iznutra kroz levu stranicu ostave
+    const n=Math.max(3,Math.round(carcH/600));
+    for(let i=0;i<n;i++){ const y=250+(carcH-500)*i/(n-1); for(const z of [BK+80,BK+D-80]) add('vijak',[T,y,z],[-1,0,0],30,5); }
+  }
+  // spoj sa susednom kolonom desno (holenderi kroz dve stranice)
+  if(m.id==='L'||m.id==='R'){
+    for(const y of [150,carcH*0.37,carcH*0.68,carcH-150]) add('hol',[w-T,y,BK+D-60],[1,0,0],36,6);
+  }
+  // ankeri u zid na vrhu kolone
+  for(const x of [T+70,w-T-70]) add('anker',[x,carcH+8,BK+40],[0,0,-1],60,7);
+  return out;
+}
+const _Y=new THREE.Vector3(0,1,0);
+function addScrews(m,mg){
+  const {carcH,Zf}=der(), T=cfg.T;
+  if(m.id==='S'){ // letvica za lajsnu
+    tagStep=8; const fl=cfg.W-T;
+    const c=mk(fl-20,30,30,CLEAT,T+fl/2,carcH+15,Zf-T-15,mg); c.userData.screw=true; screwObjs.push(c);
+  }
+  for(const sc of screwsFor(m)){
+    const t=SCREW[sc.type], d=new THREE.Vector3(...sc.dir), q=new THREE.Quaternion().setFromUnitVectors(_Y,d);
+    const g=new THREE.Group(); g.position.set(...sc.pos.map(v=>v*S)); g.quaternion.copy(q);
+    const head=new THREE.Mesh(new THREE.CylinderGeometry(t.head*S,t.head*S,3*S,20),SCREWMAT[sc.type]); head.position.y=1.5*S; g.add(head);
+    const shaft=new THREE.Mesh(new THREE.CylinderGeometry(t.r*S,t.r*0.6*S,sc.len*S,12),SCREWMAT[sc.type]); shaft.position.y=sc.len/2*S; g.add(shaft);
+    g.userData={step:sc.step,screw:true}; mg.add(g); screwObjs.push(g);
+  }
+}
+function screwCounts(){const c={};for(const m of modules())for(const sc of screwsFor(m))c[sc.type]=(c[sc.type]||0)+1;return c;}
+function legendHTML(){return Object.entries(SCREW).map(([k,t])=>`<span><i style="background:${t.css}"></i>${t.n}</span>`).join('');}
+
+// ---------- koraci sklapanja ----------
+const STEPS=[
+  ['Sklopi korpus ostave (L)','Položi levu stranicu na pod, unutrašnjom stranom gore. Postavi dno, krov i fiksnu policu i spoji ih konfirmat vijcima 7×50 kroz stranicu (crveno). Okreni korpus i isto uradi sa desnom stranicom. Na kraju ubaci vertikalnu pregradu i ušrafi je kroz dno (odozdo) i kroz fiksnu policu (odozgo).'],
+  ['Leđa ostave','Okreni korpus licem na dole i izmeri obe dijagonale – moraju biti iste (korpus je pod pravim uglom). Zakucaj HDF leđa ekserima ili klamericama na svakih ~15 cm po obodu.'],
+  ['Sklopi kolonu za frižider (R)','Isto kao ostavu: dno, fiksna polica iznad niše i krov se spajaju sa stranicama konfirmatom 7×50 (crveno). HDF leđa idu samo na gornji deo, iznad niše.'],
+  ['Sklopi hrast policu (P)','Krov i dno se spajaju sa stranicama konfirmatom 7×50 (crveno), pa se zakucaju HDF leđa u boji hrasta.'],
+  ['Postavi ostavu i hrast bočnu stranicu','Uspravi ostavu na mesto. Prisloni hrast bočnu stranicu sa leve strane i pričvrsti je IZNUTRA, kroz levu stranicu ostave, vijcima 4×30 (zeleno) – tako se šrafovi ne vide spolja.'],
+  ['Spoji kolone međusobno','Primakni kolonu za frižider uz ostavu, poravnaj prednje ivice i spoji ih spojnim vijcima – holenderima (plavo) kroz obe stranice. Isto uradi sa hrast policom.'],
+  ['Pričvrsti za zid','Na vrhu svake kolone, uz zid, stavi metalni ugaonik: jedan krak vijkom za krov korpusa, drugi tiplom i vijkom u zid (ljubičasto). Ovo sprečava prevrtanje.'],
+  ['Lajsna ispod plafona','Na krov korpusa ušrafi letvicu 30×30 mm celom dužinom. Hrast lajsnu prisloni spreda i ušrafi je sa zadnje strane kroz letvicu vijcima 4×40 (narandžasto) – spreda se ništa ne vidi.'],
+  ['Police','Ubaci nosače polica (klin Ø5 sa plastičnim držačem) u rupe na željenoj visini i spusti police na njih.'],
+  ['Frižider i njegovi frontovi','Uguraj frižider u nišu i pričvrsti ga za korpus prema uputstvu uređaja. Preko kompleta kliznih nosača zakači front frižidera i front zamrzivača.'],
+  ['Vrata i podešavanje','Ušrafi pločice šarki na stranice i čašice šarki u vrata, okači vrata i podesi fuge od 3 mm šrafovima za podešavanje na šarkama.'],
+];
+function stepFor(m,p){
+  const n=p.name;
+  if(m.id==='S') return n.startsWith('Lajsna')?8:5;
+  if(p.shelf) return 9;
+  if(p.front) return p.front.appl?10:11;
+  if(n.startsWith('Leđa')) return m.id==='L'?2:(m.id==='R'?3:4);
+  return {L:1,R:3,P:4}[m.id];
+}
+let stepMode=false, curStep=1, screwsOn=false;
+const stepOK=o=>!stepMode||((o.userData.step||0)<=curStep);
+function setXray(on){
+  for(const mesh of pickables){const mt=mesh.material;mt.transparent=on;mt.opacity=on?0.28:1;mt.depthWrite=!on;mt.needsUpdate=true;}
+}
+function applyStepHighlight(){
+  for(const mesh of pickables){ if(mesh===selected) continue;
+    const cur=stepMode&&mesh.userData.step===curStep; mesh.material.emissive.setHex(cur?0xffa000:0x000000); mesh.material.emissiveIntensity=cur?0.3:0; }
+}
+function showStep(n){
+  curStep=Math.min(STEPS.length,Math.max(1,n));
+  const [t,d]=STEPS[curStep-1];
+  document.getElementById('stTitle').textContent=`${curStep}. ${t}`;
+  document.getElementById('stNum').textContent=`korak ${curStep} od ${STEPS.length}`;
+  document.getElementById('stText').textContent=d;
+  document.getElementById('stPrev').disabled=curStep===1; document.getElementById('stNext').disabled=curStep===STEPS.length;
+  applyStepHighlight();
+}
+function setStepMode(on,n){
+  stepMode=on; document.body.classList.toggle('stepmode',on);
+  document.getElementById('steps').hidden=!on; document.getElementById('bSteps').classList.toggle('on',on);
+  if(on){ for(const id in openState) openState[id].t=0; renderDoorBtns(); if(exT){exT=0;document.getElementById('bExpl').classList.remove('on');} showStep(n||curStep); }
+  else applyStepHighlight();
+}
+function renderAsm(){
+  document.getElementById('stList').innerHTML=STEPS.map(([t,d],i)=>`<li data-i="${i+1}"><b>${t}</b><br><span class="muted">${d}</span></li>`).join('');
+  document.querySelectorAll('#stList li').forEach(li=>li.onclick=()=>setStepMode(true,+li.dataset.i));
+  const c=screwCounts();
+  document.getElementById('screwSum').innerHTML='<b>Broj šrafova iz modela:</b><ul>'+Object.entries(c).map(([k,v])=>`<li>${SCREW[k].n}: <b>${v} kom</b></li>`).join('')+'</ul>';
+  const leg=legendHTML(); document.getElementById('leg1').innerHTML=leg; document.getElementById('leg2').innerHTML=leg;
+  const T=cfg.T, sp=[
+    ['Konfirmat 7×50 (crveno)',`Kroz stranicu burgija Ø7 sa upuštačem za glavu, u čelo spojene ploče Ø5, dubina 50 mm. Centar rupe je ${T/2} mm od ivice stranice (sredina debljine ploče ${T} mm), 50 mm od prednje i zadnje ivice i još jedan u sredini kod dubokih ploča. Šrafi se imbus ključem, ne prejako – iverica se kida. Glave pokriti čepovima.`],
+    ['Vijak 4×30 (zeleno)',`Predbušiti Ø2,5 mm. Ide kroz stranicu ostave (${T} mm) u hrast stranicu – ne duži od 30 mm da ne probije na lice hrasta (${T}+${T}=${2*T} mm).`],
+    ['Holender (plavo)','Prethodno stegnuti kolone stegom, prednje ivice poravnati. Burgija Ø5 kroz obe stranice, 60 mm od prednje ivice, pa navrtka i vijak sa obe strane.'],
+    ['Ugaonik u zid (ljubičasto)','Ugaonik na krov korpusa vijcima 4×16. U zid: tipl Ø8 i vijak 5×60 za beton/ciglu; za gips-karton specijalni tiplovi (leptir).'],
+    ['Lajsna (narandžasto)','Letvica 30×30 na krov vijcima 4×40 odozgo. Lajsna: vijci 4×40 iz letvice ka lajsni, predbušiti Ø2,5 da hrast ne pukne.'],
+    ['Šarke','Čašica Ø35, dubina 13 mm, centar 22 mm od ivice vrata. Pločica na stranicu: euro vijci 6,3×13 ili 3,5×16. Visoka vrata – više šarki (vidi Okov).'],
+    ['HDF leđa','Ekseri 1,6×20 ili klamerice, na svakih ~150 mm po obodu, pre toga proveriti dijagonale korpusa.'],
+  ];
+  document.getElementById('specBody').innerHTML=sp.map(([a,b])=>`<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join('');
 }
 
 // ---------- krojna lista ----------
@@ -388,17 +546,18 @@ function csv(){
   navigator.clipboard.writeText(out).then(()=>msg.textContent='Kopirano – nalepi u Excel.',()=>msg.textContent='Kopiranje nije dozvoljeno u ovom pregledaču.');
 }
 function renderHw(){
-  const ms=modules(); let nH=0, nSh=0; const per=[];
+  const ms=modules(), sc=screwCounts(); let nH=0, nSh=0; const per=[];
   for(const m of ms){ let h=0; for(const f of frontsFor(m)) if(!f.appl){ const n=hingeSpots(f.y1-f.y0-cfg.gap).length; h+=n; per.push(`${f.short}: ${n}`);} nH+=h;
     for(const p of partsFor(m)) if(p.shelf) nSh+=p.qty; }
   const li=[
     `<b>Šarke 35 mm, ravne (full overlay)</b> sa pločicom: <b>${nH} kom</b> (${per.join(', ')})`,
     `<b>Komplet za ugradnju frižidera</b> (klizni nosači za front frižidera i zamrzivača) – dolazi uz ugradni frižider`,
     `<b>Nosači polica</b> (klin Ø5 + plastični držač): <b>${nSh*4} kom</b> – 4 po polici`,
-    `Konfirmat 7×50 (krov, dno, fiksne police, pregrada): <b>~${8+12+8+4+8} kom</b> + čepovi (beli i hrast)`,
-    `Vijci 4×40 za pričvršćivanje hrast stranice i spajanje korpusa međusobno: <b>~16 kom</b>`,
-    `Letvica + ugaonici za hrast lajsnu ispod plafona: <b>1 komplet</b>`,
-    `Ugaonici/anker za zid protiv prevrtanja: <b>6 kom</b> (2 po koloni)`,
+    `Konfirmat 7×50: <b>${sc.konf||0} kom</b> + isto toliko čepova (beli i hrast)`,
+    `Vijci 4×30 za hrast bočnu stranicu (iznutra): <b>${sc.vijak||0} kom</b>`,
+    `Spojni vijci (holenderi) za spajanje kolona: <b>${sc.hol||0} kom</b>`,
+    `Metalni ugaonici + tiplovi Ø8 i vijci 5×60 u zid: <b>${sc.anker||0} kom</b>`,
+    `Letvica 30×30 mm (dužina ${cfg.W-cfg.T-20} mm) + vijci 4×40 za lajsnu: <b>${sc.lajsna||0} kom</b>`,
     `Ventilaciona rešetka iznad frižidera (ako je traži uputstvo uređaja): <b>1 kom</b>`,
     `Ekseri/klamerice za HDF leđa: <b>~80 kom</b>`,
   ];
@@ -429,8 +588,9 @@ function renderForm(){
 // ---------- selekcija ----------
 let selected=null;
 function select(mesh){
-  if(selected) selected.material.emissive.setHex(0x000000);
-  selected=mesh; document.querySelectorAll('#cutList tr.hl').forEach(t=>t.classList.remove('hl'));
+  const prev=selected; selected=mesh;
+  if(prev){prev.material.emissive.setHex(0x000000);} applyStepHighlight();
+  if(!mesh) {document.querySelectorAll('#cutList tr.hl').forEach(t=>t.classList.remove('hl')); return;} document.querySelectorAll('#cutList tr.hl').forEach(t=>t.classList.remove('hl'));
   if(!mesh) return;
   mesh.material.emissive.setHex(0x2a5bd7); mesh.material.emissiveIntensity=0.35;
   const {part:p,module:m}=mesh.userData, key=`${m.id}|${p.name}`;
@@ -443,7 +603,7 @@ renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]
 renderer.domElement.addEventListener('pointerup',e=>{
   if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5) return;
   const r=renderer.domElement.getBoundingClientRect(); ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
-  ray.setFromCamera(ptr,camera); const hit=ray.intersectObjects(pickables,false)[0];
+  ray.setFromCamera(ptr,camera); const hit=ray.intersectObjects(pickables,false).find(h=>h.object.visible);
   select(hit?hit.object:null); if(hit&&hit.object.userData.doorId) toggleDoor(hit.object.userData.doorId);
 });
 
@@ -462,6 +622,11 @@ function edgesVisible(on){cab.traverse(o=>{if(o.userData&&o.userData.edge)o.visi
 const tog=(id,fn)=>{const b=document.getElementById(id);b.onclick=()=>{b.classList.toggle('on');fn(b.classList.contains('on'));};};
 tog('bExpl',on=>exT=on?1:0); tog('bDims',on=>{dimsOn=on;setDims(on);}); tog('bEdges',on=>{edgesOn=on;edgesVisible(on);});
 tog('bRoom',on=>{roomOn=on;room.visible=on;}); tog('bHw',on=>hwOn=on);
+tog('bScrews',on=>{screwsOn=on;setXray(on);});
+document.getElementById('bSteps').onclick=()=>setStepMode(!stepMode,1);
+document.getElementById('stPrev').onclick=()=>showStep(curStep-1);
+document.getElementById('stNext').onclick=()=>showStep(curStep+1);
+document.getElementById('stClose').onclick=()=>setStepMode(false);
 function camTo(p,t){camera.position.set(...p);controls.target.set(...t);controls.update();}
 const portrait=()=>camera.aspect<0.9;
 const fitDist=()=>{const tn=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));return Math.max((cfg.W*S*(portrait()?0.62:0.75))/(tn*Math.min(camera.aspect,1.8)),cfg.H*S*0.6/tn);};
@@ -491,7 +656,11 @@ new ResizeObserver(resize).observe(view);
 
 const _w=new THREE.Vector3(),_l=new THREE.Vector3();
 function updateHardware(){
-  const vis=hwOn&&exCur<0.02; for(const o of hwObjs)o.visible=vis; if(!vis)return;
+  const flat=exCur<0.02;
+  for(const o of pickables) o.visible=stepOK(o);
+  for(const o of tagged) if(!o.userData.hw&&!o.userData.screw) o.visible=stepOK(o);
+  for(const o of screwObjs) o.visible=flat&&stepOK(o)&&(screwsOn||(stepMode&&o.userData.step===curStep));
+  const vis=hwOn&&flat; for(const o of hwObjs)o.visible=vis&&stepOK(o); if(!vis)return;
   cab.updateMatrixWorld(true);
   for(const a of arms){a.cup.getWorldPosition(_w);_l.copy(_w);a.mg.worldToLocal(_l);a.mesh.position.copy(a.P).lerp(_l,0.5);a.mesh.scale.z=Math.max(1e-4,a.P.distanceTo(_l));a.mesh.lookAt(_w);}
 }
